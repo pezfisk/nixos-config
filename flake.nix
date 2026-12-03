@@ -12,6 +12,30 @@
     nix-flatpak.url = "github:gmodena/nix-flatpak?ref=latest";
 
     affinity-nix.url = "github:mrshmllow/affinity-nix";
+
+    helium = {
+      url = "github:AlvaroParker/helium-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.1.0";
+
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    eacnix = {
+      url = "github:samos667/eacnix";
+
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.lanzaboote.follows = "lanzaboote";
+    };
+
+    bootvine = {
+      url = "git+https://codeberg.org/wvhulle/bootvine";
+
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -20,6 +44,9 @@
     , home-manager
     , nix-flatpak
     , affinity-nix
+    , lanzaboote
+    , eacnix
+    , bootvine
     , ...
     } @ inputs:
     let
@@ -27,6 +54,10 @@
       #      pkgs = nixpkgs.legacyPackages.$(system);
     in
     {
+      packages.${system} = {
+        meshroom = nixpkgs.legacyPackages.${system}.callPackage ./pkgs/meshroom { };
+      };
+
       nixosConfigurations = {
         default = nixpkgs.lib.nixosSystem {
           specialArgs = { inherit inputs; };
@@ -41,6 +72,9 @@
           specialArgs = { inherit inputs; };
           modules = [
             nix-flatpak.nixosModules.nix-flatpak
+            lanzaboote.nixosModules.lanzaboote
+            eacnix.nixosModules.default
+            bootvine.nixosModules.default
             ./hosts/desktop/configuration.nix
           ];
         };

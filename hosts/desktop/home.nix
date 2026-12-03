@@ -6,11 +6,15 @@
 
   home.file.".config/hypr".source = ../../dotfiles/hypr;
   home.file.".config/wofi".source = ../../dotfiles/wofi;
-  home.file.".config/fish".source = ../../dotfiles/fish;
   home.file.".config/kitty".source = ../../dotfiles/kitty;
-  home.file.".config/easyeffects".source = ../../dotfiles/easyeffects;
+  # home.file.".config/easyeffects".source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}nixos/dotfiles/easyeffects";
   home.file.".config/helix".source = ../../dotfiles/helix;
   home.file.".config/waybar".source = ../../dotfiles/waybar;
+  home.file.".config/niri".source = ../../dotfiles/niri;
+  home.file.".config/alacritty/alacritty.toml".source = ../../dotfiles/alacritty/alacritty.toml;
+
+  home.file.".config/fish/config.fish".source = ../../dotfiles/fish/config.fish;
+  home.file.".config/fish/functions".source = ../../dotfiles/fish/functions;
 
   programs.direnv = {
     enable = true;
@@ -39,13 +43,7 @@
     }
   '';
 
-  gtk = {
-    enable = true;
-    theme = {
-      name = "Adwaita-dark";
-      package = pkgs.gnome-themes-extra;
-    };
-  };
+  gtk.enable = true;
 
   home.pointerCursor = {
     name = "phinger-cursors-dark";

@@ -1,0 +1,162 @@
+// ==========================================
+//                 MONITORS                   
+// ==========================================
+output "DP-3" {
+    mode "2560x1440"
+    position x=0 y=0
+}
+
+output "HDMI-A-1" {
+    mode "1920x1080@60"
+    position x=-1920 y=-200
+}
+
+// ==========================================
+//                ENVIRONMENT                 
+// ==========================================
+environment {
+    LIBVA_DRIVER_NAME "nvidia"
+    __GLX_VENDOR_LIBRARY_NAME "nvidia"
+    NVD_BACKEND "direc42ff61"
+    XCURSOR_SIZE "28"
+    XCURSOR_THEME "phinger-cursors"
+}
+
+prefer-no-csd
+
+// ==========================================
+//                 AUTOSTART                  
+// ==========================================
+spawn-at-startup "xwayland-satellite"
+spawn-at-startup "waybar"
+spawn-at-startup "hyprpaper"
+spawn-at-startup "systemctl" "--user" "start" "hyprpolkitagent"
+spawn-at-startup "systemctl" "--user" "start" "sunshine"
+spawn-at-startup "hyprsunset"
+spawn-at-startup "sh" "-c" "sleep 1 && niri msg action focus-monitor DP-3"
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+// ==========================================
+//               INPUT & MOUSE                
+// ==========================================
+input {
+    keyboard {
+        xkb {
+            layout "us"
+            variant "altgr-intl"
+            options "lv3:ralt_alt,lv3:menu_switch,caps:swapescape"
+        }
+    }
+
+    touchpad {
+        natural-scroll
+    }
+
+    mouse {
+        accel-profile "flat"
+
+        accel-speed -0.3
+    }
+
+    focus-follows-mouse
+}
+
+// ==========================================
+//               LOOK AND FEEL                
+// ==========================================
+layout {
+    gaps 5
+    
+    struts {
+        left 12
+        right 12
+        top 12
+        bottom 12
+    }
+
+    border {
+        width 0.5
+        active-gradient from="#ff436bee" to="#42ff61ee" angle=45
+        inactive-color "#404040ee"
+    }
+
+    focus-ring {}
+}
+
+// ==========================================
+//               WINDOW RULES                 
+// ==========================================
+// This is where rounding (geometry) actually lives
+window-rule {
+    // Empty match targets all windows
+    match {}
+    
+    // Replicating your rounding = 10
+    geometry-corner-radius 10
+    
+    // Clips the actual window content to the rounded corners
+    clip-to-geometry true
+
+    open-on-output "cursor"
+}
+
+// ==========================================
+//               KEYBINDINGS                  
+// ==========================================
+binds {
+    // --- Core Apps ---
+    Mod+Q { spawn "alacritty"; }
+    Mod+E { spawn "nautilus"; }
+    Mod+R { spawn "wofi" "--show" "drun" "--monitor" "cursor"; }
+    Mod+Z { spawn "flatpak" "run" "app.zen_browser.zen"; }
+    Mod+P { spawn "pavucontrol"; }
+
+    // --- Compositor Actions ---
+    Mod+C { close-window; }
+    Mod+M { quit; }
+    Mod+V { toggle-window-floating; }
+    Mod+F { maximize-column; }
+
+    // --- Navigation ---
+    Mod+H { focus-column-left; }
+    Mod+L { focus-column-right; }
+    Mod+K { focus-window-or-monitor-up; }
+    Mod+J { focus-window-or-monitor-down; }
+
+    Mod+Alt+H { focus-monitor-left; }
+    Mod+Alt+L { focus-monitor-right; }
+
+    Mod+Shift+H { move-column-to-monitor-left; }
+    Mod+Shift+L { move-column-to-monitor-right; }
+
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+
+    Mod+Shift+1 { move-window-to-workspace 1; }
+    Mod+Shift+2 { move-window-to-workspace 2; }
+    Mod+Shift+3 { move-window-to-workspace 3; }
+    Mod+Shift+4 { move-window-to-workspace 4; }
+    Mod+Shift+5 { move-window-to-workspace 5; }
+
+    // --- Hardware Keys ---
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+    XF86AudioMute        allow-when-locked=true { spawn "wpctl" "set-mute"   "@DEFAULT_AUDIO_SINK@" "toggle"; }
+    
+    XF86MonBrightnessUp   allow-when-locked=true { spawn "brightnessctl" "s" "10%+"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "s" "10%-"; }
+
+    // --- Media Controls ---
+    XF86AudioNext  { spawn "playerctl" "next"; }
+    XF86AudioPause { spawn "playerctl" "play-pause"; }
+    XF86AudioPlay  { spawn "playerctl" "play-pause"; }
+    XF86AudioPrev  { spawn "playerctl" "previous"; }
+
+    Print { screenshot show-pointer=false; }
+}

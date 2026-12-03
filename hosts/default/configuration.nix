@@ -133,7 +133,6 @@
 
     # software
     packet
-    handbrake
     thunderbird
     mangohud
 

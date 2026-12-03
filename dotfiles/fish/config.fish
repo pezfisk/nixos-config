@@ -1,3 +1,5 @@
+fish_add_path $HOME/.local/bin
+
 alias snr "sudo nixos-rebuild"
 alias rvim "EDITOR=nvim sudoedit"
 alias ls "eza -lh --icons=auto --group-directories-first"

@@ -5,15 +5,91 @@
     # Include the results of the hardware scan.
     ../../generic.nix
     ./hardware-configuration.nix
+    ./davinci.nix
     inputs.home-manager.nixosModules.home-manager
   ];
 
-  boot.kernelPackages = pkgs.linuxPackages_xanmod_latest;
+  nixpkgs.config.nvidia.acceptLicense = true;
 
-  # systemd.services.nvidia-container-toolkit-cdi-generator = {
-  #   environment.LD_LIBRARY_PATH = "${lib.getLib config.hardware.nvidia.package}/lib";
-  # };
-  environment.etc."cdi/nvidia-container-toolkit.json".source = "/run/cdi/nvidia-container-toolkit.json";
+  nixpkgs.overlays = [
+    # inputs.affinity-nix.overlays.default
+    (final: prev: {
+      meshroom = final.callPackage ../../pkgs/meshroom { };
+
+      # Backport the upstream gearlever makeWrapperArgs fix. nixos-unstable
+      # currently passes `${gappsWrapperArgs[@]}` and a single
+      # "--prefix PATH : ..." string through Python's makeWrapperArgs array,
+      # which the current Python wrapper forwards verbatim to makeWrapper.
+      gearlever = prev.gearlever.overrideAttrs (_: {
+        makeWrapperArgs = [
+          "--prefix"
+          "PATH"
+          ":"
+          (prev.lib.makeBinPath (with prev; [
+            file
+            _7zz
+            which
+            appimage-run
+            desktop-file-utils
+            gtk4.dev
+            bintools
+            libnotify
+            dwarfs
+            squashfs-tools
+          ]))
+        ];
+        preFixup = ''
+          makeWrapperArgs+=("''${gappsWrapperArgs[@]}")
+        '';
+      });
+    })
+  ];
+
+  services.xserver.desktopManager.xfce.enable = lib.mkForce false;
+  services.xserver.enable = lib.mkForce false;
+
+  boot = {
+    kernelPackages = pkgs.linuxPackages_xanmod_latest;
+    kernelModules = [ "ntsync" "nvidia-uvm" ];
+    kernelParams = [
+      "nvidia-drm.modeset=1"
+      "nvidia-drm.fbdev=1"
+      "processor.max_cstate=1"
+    ];
+
+    #loader.systemd-boot.enable = lib.mkForce false;
+
+    #lanzaboote = {
+    #  enable = true;
+    #  pkiBundle = "/var/lib/sbctl";
+    #:};
+  };
+
+  # EAC Linux v2 compliant boot path: NixOS userspace on Bazzite's signed
+  # kernel, booted through Fedora's signed shim + grub as a separate firmware
+  # entry ("NixOS EAC"). The normal NixOS entry is unchanged.
+  eacnix = {
+    enable = true;
+    vendor = "bazzite";
+
+    # RTX 2060 SUPER is Turing, so use Universal Blue's signed open NVIDIA
+    # modules (615 branch) on the eac path. This leaves eacnix.bazzite.kernel
+    # at "ogc", Bazzite's current kernel. The normal system keeps nixpkgs'
+    # driver built against the xanmod kernel.
+    nvidia = {
+      enable = true;
+      flavor = "open";
+    };
+
+    # Append "NixOS EAC" to BootOrder so it shows up in the firmware boot menu.
+    boot.addToBootOrder = true;
+  };
+
+  zramSwap = {
+    enable = true;
+    algorithm = "zstd";
+    memoryPercent = 50;
+  };
 
   hardware = {
     graphics.enable = true;
@@ -23,7 +99,7 @@
       powerManagement.enable = false;
       open = true;
       nvidiaSettings = true;
-      package = config.boot.kernelPackages.nvidiaPackages.production;
+      package = config.boot.kernelPackages.nvidiaPackages.latest;
     };
 
     nvidia-container-toolkit = {
@@ -37,6 +113,8 @@
     };
 
     bluetooth.enable = true;
+
+    uinput.enable = true;
   };
 
   security = {
@@ -49,47 +127,104 @@
   };
 
   services = {
-    displayManager.gdm.enable = true;
+    displayManager.cosmic-greeter.enable = lib.mkForce false;
+
+    openssh.enable = true;
+    tailscale.enable = true;
+
+    greetd = {
+      enable = true;
+      settings = {
+        initial_session = {
+          user = "marc";
+          command = "niri-session";
+        };
+        default_session = {
+          user = "marc";
+          command = "niri-session";
+        };
+      };
+    };
 
     xserver.videoDrivers = [ "nvidia" ];
 
+    udev.extraRules = ''
+      KERNEL=="ntsync", MODE="0644"
+      KERNEL=="uinput", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput"
+    '';
+
+    ananicy = {
+      enable = true;
+      package = pkgs.ananicy-cpp;
+      rulesProvider = pkgs.ananicy-rules-cachyos;
+    };
+
     ratbagd.enable = true;
 
-    flatpak.packages = [
-      "app.zen_browser.zen"
-      "dev.vencord.Vesktop"
-      "org.gimp.GIMP"
-    ];
+    flatpak = {
+      update.auto = {
+        enable = true;
+        onCalendar = "weekly";
+      };
+
+      packages = [
+        "app.zen_browser.zen"
+        "dev.vencord.Vesktop"
+        "org.gimp.GIMP"
+        "com.usebottles.bottles"
+        "org.kde.krita"
+        "io.github.kolunmi.Bazaar"
+        "fr.handbrake.ghb"
+        "io.github.nozwock.Packet"
+        "io.github.ryubing.Ryujinx"
+        "io.missioncenter.MissionCenter"
+        "org.freecad.FreeCAD"
+        "com.github.tchx84.Flatseal"
+        "dev.invrs.oxide"
+        "io.github.dyegoaurelio.simple-wireplumber-gui"
+        "com.orcaslicer.OrcaSlicer"
+      ];
+    };
 
     wivrn = {
       enable = true;
       openFirewall = true;
-
       autoStart = true;
-      defaultRuntime = true;
-
       package = (pkgs.wivrn.override { cudaSupport = true; });
     };
 
     sunshine = {
       enable = true;
-      autoStart = true;
+      autoStart = false;
       capSysAdmin = true;
       openFirewall = true;
     };
+
+    avahi = {
+      enable = true;
+      publish = {
+        enable = true;
+        userServices = true;
+      };
+    };
+
+    resolved = {
+      enable = true;
+      settings = {
+        Resolve = {
+          DNSSEC = "true";
+          Domains = [ "~." ];
+          FallbackDNS = [ "1.1.1.1" "1.0.0.1" ];
+        };
+      };
+    };
+
+    bootvine.enable = true;
   };
 
   virtualisation = {
     libvirtd.enable = true;
     spiceUSBRedirection.enable = true;
-
-    docker.daemon.settings = {
-      runtimes = {
-        nvidia = {
-          path = "$(pkgs.nvidia-container-toolkit)/bin/nvidia-container-runtime";
-        };
-      };
-    };
   };
 
   home-manager = {
@@ -99,18 +234,22 @@
 
   programs = {
     virt-manager.enable = true;
-    hyprland.enable = true;
     gamemode.enable = true;
     coolercontrol.enable = true;
+    steam.enable = true;
+    nix-ld.enable = true;
 
-    steam = {
+    sway = {
       enable = true;
-      gamescopeSession = {
-        enable = true;
-        steamArgs = [
-          "-tenfoot"
-        ];
-      };
+      wrapperFeatures.gtk = true;
+      extraOptions = [
+        "--unsupported-gpu"
+      ];
+    };
+
+    niri = {
+      enable = true;
+      useNautilus = true;
     };
 
     gamescope = {
@@ -127,6 +266,11 @@
         extraArgs = "--keep 3 --optimise";
       };
     };
+
+    appimage = {
+      enable = true;
+      binfmt = true;
+    };
   };
 
   qt = {
@@ -137,9 +281,24 @@
   networking = {
     hostName = "nixos-desktop";
 
+    hosts = {
+      "0.0.0.0" = [ "paradise-s1.battleye.com" "test-s1.battleye.com" ];
+    };
+
     firewall = {
-      allowedTCPPorts = [ 9757 ];
-      allowedUDPPorts = [ 9757 ];
+      allowedTCPPorts = [ 22 9757 8006 8080 ]; # 8080 = llama.cpp / LFM3 server
+      allowedUDPPorts = [ 9 9757 ];
+    };
+  };
+
+  systemd.services.wol-enable = {
+    description = "Enable Wake-on-LAN (magic packet) on enp39s0";
+    after = [ "network-online.target" ];
+    wantedBy = [ "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.ethtool}/bin/ethtool -s enp39s0 wol g";
+      RemainAfterExit = true;
     };
   };
 
@@ -148,93 +307,109 @@
       "https://cache.nixos.org"
       "https://nix-community.cachix.org"
       "https://hyprland.cachix.org"
-      "https://cache.garnix.io"
+      "https://cache.forall.systems"
+      "https://cache.nixos-cuda.org"
     ];
 
     trusted-public-keys = [
       "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
-      "cache.garnix.io:CTFPyKSLcx5RMJKfLo5EEPUObbA78b0YQ2DTCJXqr9g="
+      "cache.forall.systems:5PmD7QO4MSF8YgyRZtkSGXRDo96H3bybIf2SsQh8ScI="
+      "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
     ];
   };
 
-  environment.systemPackages = with pkgs; [
-    # System packages 
-    kitty
-    wofi
-    waybar
-    eza
-    zoxide
-    fzf
-    ripgrep
-    bat
-    dust
-    duf
-    tldr
-    overskride
-    e2fsprogs
-    btrfs-progs
-    uutils-coreutils-noprefix
-    distrobox
-    docker-compose
-    nvidia-docker
+  environment = {
+    sessionVariables = {
+      NIXOS_OZONE_WL = "1";
+    };
 
-    # Hyprland stuff
-    hyprland
-    hyprlock
-    hyprpaper
-    hypridle
-    hyprsunset
-    hyprshot
-    hyprpolkitagent
+    systemPackages = with pkgs; [
+      # System packages
+      ethtool
+      kitty
+      alacritty
+      wofi
+      waybar
+      eza
+      zoxide
+      fzf
+      ripgrep
+      bat
+      dust
+      duf
+      tldr
+      overskride
+      e2fsprogs
+      btrfs-progs
+      uutils-coreutils-noprefix
+      distrobox
+      docker-compose
+      nvidia-docker
+      sbctl
 
-    # Other
-    alvr
-    krita
-    fastfetch
-    nautilus
-    godot
-    onlyoffice-desktopeditors
-    youtube-music
-    yt-dlp
-    phinger-cursors
-    mixxx
-    thunderbird
-    qbittorrent
-    android-tools
-    obs-studio
-    gparted
-    inputs.affinity-nix.packages.x86_64-linux.v3
-    davinci-resolve
+      # Hyprland stuff
+      hyprpaper
+      hyprpolkitagent
 
-    # Gaming
-    wineWow64Packages.stagingFull
-    winetricks
-    protonplus
-    bottles
-    moonlight-qt
-    sunshine
-    prismlauncher
-    heroic
-    mangohud
-    envision
-    ryubing
-    lsfg-vk
-    lsfg-vk-ui
-    zulu25
+      # Other
+      krita
+      fastfetch
+      nautilus
+      godot
+      onlyoffice-desktopeditors
+      yt-dlp
+      phinger-cursors
+      mixxx
+      thunderbird
+      qbittorrent
+      android-tools
+      obs-studio
+      gparted
+      # pkgs.affinity-v3
+      gearlever
+      blender
+      pkgs.meshroom
+      inputs.helium.packages.${system}.default
+      xwayland-satellite
+      lmstudio
+      ente-auth
+      rustdesk-flutter
+      upscaler
+      uv
+      bun
+      (pkgs.llama-cpp.override { cudaSupport = true; })
 
-    # Easy Effects
-    easyeffects
-    lsp-plugins
-    calf
-    libebur128
-    zam-plugins
-    zita-convolver
-    mda_lv2
-    speexdsp
-    soundtouch
-    rnnoise
-    deepfilternet
-  ];
+      # Gaming
+      wineWow64Packages.staging
+      winetricks
+      protonplus
+      moonlight-qt
+      sunshine
+      prismlauncher
+      heroic
+      mangohud
+      ryubing
+      lsfg-vk
+      lsfg-vk-ui
+      zulu25
+      discord
+      goverlay
+      eden
+
+      # Easy Effects
+      easyeffects
+      lsp-plugins
+      calf
+      libebur128
+      zam-plugins
+      zita-convolver
+      mda_lv2
+      speexdsp
+      soundtouch
+      rnnoise
+      deepfilternet
+    ];
+  };
 }
