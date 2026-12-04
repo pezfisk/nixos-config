@@ -1,2 +1,6 @@
 # Ignore hardware-configuration to so its regenerated in every machine
 modules/hardware-configuration.nix
+
+# Nix build output and stray logs
+/result
+/nohup.out
