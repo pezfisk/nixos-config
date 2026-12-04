@@ -4,6 +4,7 @@
   imports = [
     # Include the results of the hardware scan.
     ../../generic.nix
+    ../../modules/eac-service.nix
     ./hardware-configuration.nix
     ./davinci.nix
     inputs.home-manager.nixosModules.home-manager
@@ -16,16 +17,31 @@
     (final: prev: {
       meshroom = final.callPackage ../../pkgs/meshroom { };
 
-      # Backport the upstream gearlever makeWrapperArgs fix. nixos-unstable
-      # currently passes `${gappsWrapperArgs[@]}` and a single
-      # "--prefix PATH : ..." string through Python's makeWrapperArgs array,
-      # which the current Python wrapper forwards verbatim to makeWrapper.
+      # nixpkgs has 0.122.0, which predates the Linux Fortnite gate.
+      epic-games-launcher = final.callPackage ../../pkgs/epic-games-launcher { };
+
+      # dwarfs 0.15.8's dwarfsextract_format_test aborts on the read-only
+      # libarchive formats (pwb/raw/xar) with libarchive 3.8.10, failing the
+      # whole build. Skip just that suite instead of all 3670 tests (the check
+      # inputs are also needed at configure time for the bundled ricepp).
+      dwarfs = prev.dwarfs.overrideAttrs (_: {
+        checkPhase = ''
+          runHook preCheck
+          ctest --output-on-failure -j$NIX_BUILD_CORES -E 'dwarfsextract_format_test'
+          runHook postCheck
+        '';
+      });
+
+      # Upstream nixpkgs already has the makeWrapperArgs fix, but gearlever is
+      # built from `prev` and would therefore embed the unoverridden dwarfs in
+      # its PATH. Rebuild the wrapper against `final` so the checks-disabled
+      # dwarfs above is the one that ends up in the closure.
       gearlever = prev.gearlever.overrideAttrs (_: {
         makeWrapperArgs = [
           "--prefix"
           "PATH"
           ":"
-          (prev.lib.makeBinPath (with prev; [
+          (final.lib.makeBinPath (with final; [
             file
             _7zz
             which
@@ -72,6 +88,13 @@
     enable = true;
     vendor = "bazzite";
 
+    # nixpkgs removed services.scx in favour of services.scx-loader, but
+    # eacnix's default for kconfigServices still reads the removed option
+    # (upstream bug, still present on main). Defining the option here keeps
+    # that default from being evaluated; mirror the old behaviour for the
+    # new option.
+    kconfigServices = lib.optionals config.services.scx-loader.enable [ "scx_loader" ];
+
     # RTX 2060 SUPER is Turing, so use Universal Blue's signed open NVIDIA
     # modules (615 branch) on the eac path. This leaves eacnix.bazzite.kernel
     # at "ogc", Bazzite's current kernel. The normal system keeps nixpkgs'
@@ -83,6 +106,21 @@
 
     # Append "NixOS EAC" to BootOrder so it shows up in the firmware boot menu.
     boot.addToBootOrder = true;
+  };
+
+  # EAC's own checker looks for this literal on the kernel command line, not
+  # just for the runtime sysctl value (which eacnix already sets). systemd
+  # applies sysctl.* parameters from the command line at boot.
+  specialisation.eac.configuration.boot.kernelParams = [
+    "sysctl.kernel.kexec_load_disabled=1"
+  ];
+
+  # Easy Anti-Cheat Linux v2's userspace service. Fortnite's launcher checks
+  # for it when a protected game starts; this provides the same socket/service
+  # Epic's installer would, running Epic's binary through nix-ld on NixOS.
+  services.easyanticheat = {
+    enable = true;
+    user = "marc";
   };
 
   zramSwap = {
@@ -286,8 +324,8 @@
     };
 
     firewall = {
-      allowedTCPPorts = [ 22 9757 8006 8080 ]; # 8080 = llama.cpp / LFM3 server
-      allowedUDPPorts = [ 9 9757 ];
+      allowedTCPPorts = [ 22 9757 8006 8080 47984 47989 48010 ]; # 8080 = llama.cpp / LFM3 server
+      allowedUDPPorts = [ 9 9757 47998 47999 48000 ];
     };
   };
 
@@ -379,9 +417,11 @@
       upscaler
       uv
       bun
+      python3
       (pkgs.llama-cpp.override { cudaSupport = true; })
 
       # Gaming
+      epic-games-launcher
       wineWow64Packages.staging
       winetricks
       protonplus

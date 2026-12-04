@@ -29,13 +29,14 @@ in
     programs.nix-ld.enable = true;
 
     # The game's EAC setup reads the version of this file before letting a
-    # protected game launch. Point it at the official binary; EAC may replace
-    # it when it updates itself (tmpfiles only creates it when missing). The
-    # state below is what `easyanticheat_eos_setup install standalone --uid=...`
-    # writes: installed for every game, and the configured user authorized.
+    # protected game launch. Keep an unmodified copy at the path Epic's own
+    # installer uses; EAC may replace it when it updates itself (tmpfiles only
+    # copies when the file is missing). The state below is what
+    # `easyanticheat_eos_setup install standalone --uid=...` writes: installed
+    # for every game, and the configured user authorized.
     systemd.tmpfiles.rules = [
       "d /usr/local/bin 0755 root root -"
-      "L /usr/local/bin/easyanticheat_eos - - - - ${eac}/bin/easyanticheat_eos"
+      "C /usr/local/bin/easyanticheat_eos 0755 root root - ${eac}/bin/easyanticheat_eos"
       "d /var/lib/easyanticheat_eos 0755 root root -"
       "f /var/lib/easyanticheat_eos/state 0644 root root - ProductId=standalone;"
       "d /var/lib/easyanticheat_eos/authorizedusers 0755 root root -"
